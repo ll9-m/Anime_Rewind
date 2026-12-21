@@ -1,0 +1,158 @@
+/* ============================================================
+   14.5 标签管理（片库「标签」按钮 / 标签云 / 批量重命名与删除）
+   ------------------------------------------------------------
+   为什么单独成一层：它要调用 toast / openModal / confirmDialog / state /
+   saveAnime / rerender / libState，这些都是更上层的模块；放在底层（常量与
+   工具）会形成前向依赖，被 tools/check-architecture.js 拦下。这里位于
+   统计口径、通用 UI、持久化、筛选排序之后，只用下层模块，无前向依赖。
+   ============================================================ */
+function openTagManager(){
+  const tags = allPersonalTags();
+  const tagFrequency = tagFrequencyData();
+
+  // 标签云 HTML；没有任何标签时提示去编辑作品
+  let tagCloudHTML = '<div class="tag-cloud">' +
+    tagFrequency.map(item => '<span class="tag-cloud-item" data-tag="' + attr(item.tag) + '" style="font-size:' + item.size + 'px" title="' + item.count + ' 部作品">' + esc(item.tag) + '</span>').join("") +
+    '</div>';
+  if(tagFrequency.length === 0){
+    tagCloudHTML = '<div class="state-box"><p class="hint">还没有添加任何标签</p><p>在编辑作品时可以添加个人标签。</p></div>';
+  }
+
+  // 批量编辑面板（有标签才出现）
+  let bulkEditHTML = '';
+  if(tags.length > 0){
+    bulkEditHTML = '<div class="panel mt-4"><div class="panel-head">' + ic("edit",16) + '<h3>批量标签操作</h3></div>' +
+      '<div class="grid-2 gap-3">' +
+        '<div class="field"><label for="tag-from">要替换的标签</label><select class="select" id="tag-from">' +
+          '<option value="">选择标签</option>' +
+          tags.map(t => '<option value="' + attr(t[0]) + '">' + esc(t[0]) + ' (' + t[1] + ')</option>').join('') +
+        '</select></div>' +
+        '<div class="field"><label for="tag-to">替换为</label><input class="input" id="tag-to" placeholder="新标签名称" type="text"></div>' +
+        '<div class="col"><button class="btn" type="button" data-act="tag-rename">批量重命名</button><div class="hint mt-1">将选中标签替换为新名称</div></div>' +
+        '<div class="col"><button class="btn btn-danger" type="button" data-act="tag-remove">批量删除</button><div class="hint mt-1">删除所有选中的标签</div></div>' +
+      '</div></div>';
+  }
+
+  const html = '<div>' +
+    '<div class="panel"><div class="panel-head">' + ic("tag",16) + '<h3>标签云</h3><span class="hint">点击标签可筛选相关作品</span></div>' +
+    '<div class="panel-body">' + tagCloudHTML + '</div></div>' +
+    bulkEditHTML +
+    '<div class="panel mt-4"><div class="panel-head">' + ic("help",16) + '<h3>如何使用标签</h3></div>' +
+    '<div class="panel-body"><ul class="list">' +
+      '<li>在编辑作品时可以添加个人标签</li>' +
+      '<li>标签可用于筛选和搜索作品</li>' +
+      '<li>批量操作可以快速重命名或删除标签</li>' +
+    '</ul></div></div>' +
+  '</div>';
+
+  openModal({
+    title: '标签管理',
+    body: html,
+    footer: (footer) => {
+      footer.innerHTML = '<div class="grow"></div><button class="btn" type="button" data-close="1">关闭</button>';
+    }
+  });
+
+  // 事件处理（openModal footer 同步执行，这里一律用实时查询，不缓存 DOM 节点）
+  const modalRoot = document.getElementById('modal-body');
+  if(!modalRoot) return;
+
+  // 标签云点击筛选
+  modalRoot.querySelectorAll('.tag-cloud-item').forEach(item => {
+    item.addEventListener('click', () => {
+      libState.personalTag = item.dataset.tag;
+      closeModal();
+      rerender();
+    });
+  });
+
+  // 批量重命名：旧标签整体替换为新名称；作品里已有的同名标签不重复添加
+  const renameBtn = modalRoot.querySelector('[data-act="tag-rename"]');
+  if(renameBtn){
+    renameBtn.addEventListener('click', async () => {
+      const fromTag = modalRoot.querySelector('#tag-from').value;
+      const toTag = modalRoot.querySelector('#tag-to').value.trim();
+
+      if(!fromTag || !toTag){
+        toast('请选择要替换的标签并输入新标签名称', 'err');
+        return;
+      }
+      if(fromTag === toTag){
+        toast('新旧标签名称相同', 'err');
+        return;
+      }
+
+      const affectedAnime = state.anime.filter(a => (a.personalTags || []).includes(fromTag));
+      if(affectedAnime.length === 0){
+        toast('没有找到使用该标签的作品', 'err');
+        return;
+      }
+
+      const confirmed = await confirmDialog({
+        title: '批量重命名标签',
+        html: `确定要将标签「${esc(fromTag)}」重命名为「${esc(toTag)}」吗？<br><b>将会影响 ${affectedAnime.length} 部作品。</b>`
+      });
+      if(!confirmed) return;
+
+      let updated = 0, failed = 0;
+      for(const anime of affectedAnime){
+        if(!Array.isArray(anime.personalTags)) continue;
+        const next = [];
+        let changed = false;
+        for(const t of anime.personalTags){
+          if(t === fromTag){
+            changed = true;
+            if(next.indexOf(toTag) < 0) next.push(toTag);
+          } else if(next.indexOf(t) < 0){
+            next.push(t);
+          }
+        }
+        if(!changed) continue;
+        anime.personalTags = next;
+        if(await saveAnime(anime)) updated++; else failed++;
+      }
+      // 筛选器正停在被改名的旧标签上：跟到新名字，免得列表变空还得手动重选
+      if(libState.personalTag === fromTag) libState.personalTag = toTag;
+      if(failed) toast(`已更新 ${updated} 部作品，${failed} 部保存失败`, 'err');
+      else toast(`已更新 ${updated} 部作品的标签`, 'ok');
+      closeModal();
+      rerender();
+    });
+  }
+
+  // 批量删除：只从 personalTags 里移除该标签，作品本身与其他字段不动
+  const removeBtn = modalRoot.querySelector('[data-act="tag-remove"]');
+  if(removeBtn){
+    removeBtn.addEventListener('click', async () => {
+      const fromTag = modalRoot.querySelector('#tag-from').value;
+      if(!fromTag){
+        toast('请选择要删除的标签', 'err');
+        return;
+      }
+
+      const affectedAnime = state.anime.filter(a => (a.personalTags || []).includes(fromTag));
+      if(affectedAnime.length === 0){
+        toast('没有找到使用该标签的作品', 'err');
+        return;
+      }
+
+      const confirmed = await confirmDialog({
+        title: '批量删除标签',
+        html: `确定要删除标签「${esc(fromTag)}」吗？<br><b>将会从 ${affectedAnime.length} 部作品中移除该标签。</b>`
+      });
+      if(!confirmed) return;
+
+      let updated = 0, failed = 0;
+      for(const anime of affectedAnime){
+        anime.personalTags = anime.personalTags.filter(t => t !== fromTag);
+        if(await saveAnime(anime)) updated++; else failed++;
+      }
+      // 筛选器正停在被删掉的标签上：不清理的话列表会一直空着
+      if(libState.personalTag === fromTag) libState.personalTag = "";
+      if(failed) toast(`已从 ${updated} 部作品中删除，${failed} 部保存失败`, 'err');
+      else toast(`已从 ${updated} 部作品中删除标签`, 'ok');
+      closeModal();
+      rerender();
+    });
+  }
+}

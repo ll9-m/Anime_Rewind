@@ -208,10 +208,19 @@ function renderLibrary(root){
       '<option value="review"' + (libState.flag === "review" ? " selected":"") + ">有观后感</option>" +
       '<option value="noYear"' + (libState.flag === "noYear" ? " selected":"") + ">缺观看年份</option>" +
       "</select></div>" +
+    // 新增：标签筛选
+    '<div class="field"><label for="lib-tag">标签</label><select class="select" id="lib-tag">' +
+      '<option value="">全部标签</option>' +
+      allPersonalTags().map(t => 
+        '<option value="' + attr(t[0]) + '"' + (libState.personalTag === t[0] ? " selected":"") + '>' + 
+        esc(t[0]) + ' (' + t[1] + ')</option>'
+      ).join("") +
+      "</select></div>" +
     '<div class="field"><label for="lib-sort">排序</label><select class="select" id="lib-sort">' +
       SORTS.map(s => '<option value="' + attr(s.key) + '"' + (libState.sort === s.key ? " selected":"") + ">" + esc(s.name) + "</option>").join("") +
       "</select></div>" +
     '<div class="filterbar-right">' +
+      '<button class="btn btn-sm" type="button" data-act="manage-tags" style="margin-right:var(--sp-2)" title="标签管理">' + ic("tag",14) + "标签</button>" +
       '<div class="seg" role="group" aria-label="视图切换">' +
         '<button type="button" data-view="wall" aria-pressed="' + (libState.view === "wall") + '">' + ic("grid",14) + "封面墙</button>" +
         /* 卡行只在 TV 影院套系下出现。桌面浏览器里横滑卡行是反模式 ——
@@ -264,7 +273,7 @@ function renderLibrary(root){
     bindIMEInput(q, debounce(() => { libState.rowExpanded = ""; libState.q = q.value; rerender(); const n2 = root.querySelector("#lib-q"); if(n2){ n2.focus(); n2.setSelectionRange(n2.value.length, n2.value.length); } }, 300));
   }
   bind("#lib-status","statusId"); bind("#lib-decade","decade"); bind("#lib-year","watchYear"); bind("#lib-grade","watchGrade");
-  bind("#lib-studio","studio"); bind("#lib-genre","genre"); bind("#lib-flag","flag"); bind("#lib-sort","sort", true);
+  bind("#lib-studio","studio"); bind("#lib-genre","genre"); bind("#lib-flag","flag"); bind("#lib-tag","personalTag"); bind("#lib-sort","sort", true);
   /* 系列筛选要单独处理：默认系列的 id 是空串，
      走通用 bind() 的话哨兵值会被原样写进去。 */
   const seriesSel = root.querySelector("#lib-series");
@@ -376,7 +385,7 @@ function rowExpandedLabel(){
 /* 清空筛选。抽出来是因为「更多」卡与筛选栏的「清空筛选」按钮要做同一件事，
    两处各写一遍迟早会不一致。 */
 function resetLibraryFilter(){
-  ["q","statusId","decade","watchYear","watchGrade","studio","genre","flag"].forEach(k => { libState[k] = ""; });
+  ["q","statusId","decade","watchYear","watchGrade","studio","genre","flag","personalTag"].forEach(k => { libState[k] = ""; });
   libState.seriesId = null;
   libState.rowExpanded = "";
 }
@@ -431,6 +440,7 @@ async function libraryAction(act, id, root){
      右上角「添加新番」是 box.innerHTML 里另一个按钮，不走这条路径，所以正常，
      这个不对称正是它难以被发现的原因。 */
   if(act === "add"){ openSearchModal(); return; }
+  if(act === "manage-tags"){ openTagManager(); return; }
   if(act === "reset-filter"){
     /* 统一走 resetLibraryFilter —— 这里以前手抄了一份，漏了 rowExpanded：
        展开组变空后点「清空筛选」网格依旧为空，只有一个出口能出去。 */
@@ -492,4 +502,3 @@ registerPage({
   },
   render: renderLibrary
 });
-

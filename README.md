@@ -342,7 +342,7 @@ export NODE_PATH=C:/Users/lxc/.workbuddy/binaries/node/workspace/node_modules
 ```
 
 ```bash
-# 功能测试（共 1102 项：jsdom 864 + 真实浏览器 238）
+# 功能测试（共 1186 项：jsdom 948 + 真实浏览器 238）
 node tools/smoke.js                  # 126 项 · 启动/入库/八页面/主题/导入导出/3D 卡/触摸端/版权
 node tools/test-csv.js               #  30 项 · CSV 解析与表头映射
 node tools/test-sound.js             #  25 项 · WebAudio 音效
@@ -360,6 +360,7 @@ node tools/test-review-edit.js       #  23 项 · 感想编辑/删除：就地�
 node tools/test-ime-input.js         #  16 项 · 中文输入法防打断：合成期间不重渲、上屏后才触发
 node tools/test-site-search.js       #  31 项 · 搜索型片源：模板推断/拼接、选源排除、不可设为使用中
 node tools/test-custom-source.js     #  24 项 · 自定义抓取数据源：选择器/JSON 解析、代理壳、searchAll 聚合、详情补全、设置页管理、预置模板（实测结构夹具）
+node tools/test-tags.js              #  26 项 · 标签管理（标签云 / 批量重命名 / 批量删除 / 标签筛选 / 清空筛选）+ 新增统计口径
 
 # 网络实测（依赖真实外网，结果随时间变化）
 node tools/probe-cors-agents.js      # 15 个公共代理 × 3 轮，统计可用率
@@ -474,7 +475,9 @@ node tools/shot-ledger.js           # 出图：台账页 / 编辑弹窗 / 待办
 node tools/shot-ledger-pick.js      # 出图：勾选态 / 勾号特写 / 批量吐司 / 使用中筛选
 ```
 
-当前状态：**1102/1102 全绿**，5 个对比度脚本全部通过 WCAG AA。
+当前状态：**1186 项中 1185 项通过**（jsdom 948/948 + 真实浏览器 237/238），5 个对比度脚本全部通过 WCAG AA。
+唯一失败项是 `verify-tv-layout.js` 的「展开态荣誉块恢复左对齐（收起态是 center）」，
+在 HEAD `fce40a3` 的干净工作树上同样失败（25 项通过、1 项失败），属既有问题，与本次改动无关。
 
 ### 浏览器端验证（CDP）
 
@@ -766,4 +769,3 @@ License（CC BY-NC 4.0）](LICENSE) 许可。
 **「Anime Rewind」与「番忆」是本项目的名称，不是作品名称。**
 本项目与它收录的任何动画作品、出版社、电视台、制作公司无隶属或背书关系。
 片库中出现的所有作品名称、著作权与相关权利归各自权利人所有。
-

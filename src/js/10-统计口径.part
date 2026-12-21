@@ -102,3 +102,81 @@ function allGenres(){
   state.anime.forEach(a => (a.genres || []).forEach(s => map.set(s, (map.get(s)||0)+1)));
   return Array.from(map.entries()).sort((a,b) => b[1]-a[1]).map(x => x[0]);
 }
+
+/* ---- 首页看板的新增统计口径 ----
+   观看月份取「有日期的感想」的月份（一条感想算一次）；
+   评分分布按整数分段，10 分归入最后一段；类型组合只统计至少有两种类型的作品。 */
+function allMonths(){
+  const map = new Map();
+  state.anime.forEach(a => {
+    if(!a.reviews || !a.reviews.length) return;
+    a.reviews.forEach(r => {
+      if(!r.date) return;
+      const date = new Date(r.date);
+      const month = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+      map.set(month, (map.get(month) || 0) + 1);
+    });
+  });
+  return Array.from(map.entries()).sort((a,b) => a[0].localeCompare(b[0]));
+}
+
+function ratingDistribution(){
+  const distribution = {
+    "0-1": 0, "1-2": 0, "2-3": 0, "3-4": 0, "4-5": 0,
+    "5-6": 0, "6-7": 0, "7-8": 0, "8-9": 0, "9-10": 0
+  };
+  state.anime.forEach(a => {
+    const rating = a.myRating || 0;
+    if(rating === 0) return;
+    const key = Math.min(9, Math.floor(rating)).toString();
+    if(distribution[key + '-' + (parseInt(key)+1)] !== undefined) {
+      distribution[key + '-' + (parseInt(key)+1)] += 1;
+    }
+  });
+  return Object.entries(distribution);
+}
+
+function genreCombinations(){
+  const combos = new Map();
+  state.anime.forEach(a => {
+    // 排序前先复制：sort 会原地改数组，统计函数不能顺手改掉作品数据里的类型顺序
+    const genres = (a.genres || []).slice().sort();
+    if(genres.length < 2) return;
+    for(let i = 0; i < genres.length; i++){
+      for(let j = i + 1; j < genres.length; j++){
+        const combo = genres[i] + ' + ' + genres[j];
+        combos.set(combo, (combos.get(combo) || 0) + 1);
+      }
+    }
+  });
+  return Array.from(combos.entries())
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 10);
+}
+
+/* ---- 标签相关统计 ---- */
+function allPersonalTags(){
+  const map = new Map();
+  state.anime.forEach(a => {
+    (a.personalTags || []).forEach(tag => {
+      if(tag && tag.trim()){
+        const normalized = tag.trim();
+        map.set(normalized, (map.get(normalized) || 0) + 1);
+      }
+    });
+  });
+  // 同频次按标签名排序：每次打开弹窗顺序稳定，不依赖数据插入顺序
+  return Array.from(map.entries()).sort((a,b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+}
+
+function tagFrequencyData(){
+  const tags = allPersonalTags();
+  if(tags.length === 0) return [];
+  
+  const maxCount = Math.max(...tags.map(t => t[1]));
+  return tags.map(([tag, count]) => ({
+    tag,
+    count,
+    size: Math.max(14, Math.min(48, (count / maxCount) * 40 + 14))
+  }));
+}

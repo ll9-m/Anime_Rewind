@@ -353,6 +353,35 @@ input[type="range"]{ accent-color:var(--accent); width:100%; }
 .chip-on{ background:var(--accent-soft); border-color:var(--accent); color:var(--text); }
 .tag-list{ display:flex; flex-wrap:wrap; gap:var(--sp-1); }
 
+/* 标签云样式 */
+.tag-cloud{ 
+  display: flex; 
+  flex-wrap: wrap; 
+  gap: var(--sp-2); 
+  align-items: center; 
+  justify-content: center; 
+  padding: var(--sp-4); 
+  min-height: 200px; 
+}
+.tag-cloud-item{ 
+  padding: var(--sp-1) var(--sp-2); 
+  border-radius: var(--r-pill); 
+  background: var(--panel-2); 
+  border: 1px solid var(--border); 
+  color: var(--text); 
+  cursor: pointer; 
+  transition: all var(--dur-fast); 
+  white-space: nowrap; 
+}
+.tag-cloud-item:hover{ 
+  background: var(--accent-soft); 
+  border-color: var(--accent); 
+  transform: translateY(-1px); 
+}
+.tag-cloud-item:active{ 
+  transform: translateY(0); 
+}
+
 /* 详情页「同系列其他作品」：横向小卡，点一下直接跳过去 */
 .series-sibs{ display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:var(--sp-3); }
 .sib-card{
@@ -421,7 +450,6 @@ input[type="range"]{ accent-color:var(--accent); width:100%; }
 }
 .stream-mount[hidden]{ display:none; }
 .stream-frame{ position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#000; }
-
 /* ============================================================
    播放器（原生 video 层）
    ------------------------------------------------------------
@@ -2400,7 +2428,11 @@ const ICONS = {
   rewind:"<path d='M11.5 6 4 12l7.5 6z'/><path d='M20.5 6 13 12l7.5 6z'/>",
   sort:"<path d='M7 4v16M4 17l3 3 3-3'/><path d='M13 6h7M13 11h5M13 16h3'/>",
   empty:"<circle cx='12' cy='12' r='9'/><path d='M9 10h.1M15 10h.1'/><path d='M8.5 15.2a4.5 4.5 0 0 0 7 0'/>",
-  image:"<rect x='3' y='4.5' width='18' height='15' rx='2.5'/><circle cx='8.8' cy='10' r='1.8'/><path d='M4 17.2l4.8-4.6 3.4 3.2 3-2.6 4.8 4.4'/>"
+  image:"<rect x='3' y='4.5' width='18' height='15' rx='2.5'/><circle cx='8.8' cy='10' r='1.8'/><path d='M4 17.2l4.8-4.6 3.4 3.2 3-2.6 4.8 4.4'/>",
+  /* 标签管理 / 统计面板：此前引用了不存在的图标名，ic() 会吐出空 svg。 */
+  tag:"<path d='M3 12V4h8l9 9-8 8z'/><circle cx='8' cy='8' r='1.4'/>",
+  calendar:"<rect x='3.5' y='5' width='17' height='15.5' rx='2'/><path d='M3.5 9.5h17M8 3v4M16 3v4'/>",
+  help:"<circle cx='12' cy='12' r='9'/><path d='M9.3 9.3a2.8 2.8 0 1 1 4.1 2.4c-.9.6-1.4 1.1-1.4 2.1'/><path d='M12 17.2h.01'/>"
 };
 function ic(name, size){
   const d = ICONS[name] || "";
@@ -2452,6 +2484,10 @@ function validateDateInput(v){
   if(!parseDateOnly(s)) return "";
   return s;
 }
+
+/* 标签管理界面（openTagManager）不放在这一层：它要调用 toast / confirmDialog /
+   saveAnime / rerender，都来自更上层的模块。放在这里会形成前向依赖，
+   tools/check-architecture.js 会拦下 —— 见 22-5-标签管理.part。 */
 /* ============================================================
    4. 通用 UI：吐司 / 模态 / 确认框
    ============================================================ */
@@ -3673,6 +3709,84 @@ function allGenres(){
   state.anime.forEach(a => (a.genres || []).forEach(s => map.set(s, (map.get(s)||0)+1)));
   return Array.from(map.entries()).sort((a,b) => b[1]-a[1]).map(x => x[0]);
 }
+
+/* ---- 首页看板的新增统计口径 ----
+   观看月份取「有日期的感想」的月份（一条感想算一次）；
+   评分分布按整数分段，10 分归入最后一段；类型组合只统计至少有两种类型的作品。 */
+function allMonths(){
+  const map = new Map();
+  state.anime.forEach(a => {
+    if(!a.reviews || !a.reviews.length) return;
+    a.reviews.forEach(r => {
+      if(!r.date) return;
+      const date = new Date(r.date);
+      const month = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+      map.set(month, (map.get(month) || 0) + 1);
+    });
+  });
+  return Array.from(map.entries()).sort((a,b) => a[0].localeCompare(b[0]));
+}
+
+function ratingDistribution(){
+  const distribution = {
+    "0-1": 0, "1-2": 0, "2-3": 0, "3-4": 0, "4-5": 0,
+    "5-6": 0, "6-7": 0, "7-8": 0, "8-9": 0, "9-10": 0
+  };
+  state.anime.forEach(a => {
+    const rating = a.myRating || 0;
+    if(rating === 0) return;
+    const key = Math.min(9, Math.floor(rating)).toString();
+    if(distribution[key + '-' + (parseInt(key)+1)] !== undefined) {
+      distribution[key + '-' + (parseInt(key)+1)] += 1;
+    }
+  });
+  return Object.entries(distribution);
+}
+
+function genreCombinations(){
+  const combos = new Map();
+  state.anime.forEach(a => {
+    // 排序前先复制：sort 会原地改数组，统计函数不能顺手改掉作品数据里的类型顺序
+    const genres = (a.genres || []).slice().sort();
+    if(genres.length < 2) return;
+    for(let i = 0; i < genres.length; i++){
+      for(let j = i + 1; j < genres.length; j++){
+        const combo = genres[i] + ' + ' + genres[j];
+        combos.set(combo, (combos.get(combo) || 0) + 1);
+      }
+    }
+  });
+  return Array.from(combos.entries())
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 10);
+}
+
+/* ---- 标签相关统计 ---- */
+function allPersonalTags(){
+  const map = new Map();
+  state.anime.forEach(a => {
+    (a.personalTags || []).forEach(tag => {
+      if(tag && tag.trim()){
+        const normalized = tag.trim();
+        map.set(normalized, (map.get(normalized) || 0) + 1);
+      }
+    });
+  });
+  // 同频次按标签名排序：每次打开弹窗顺序稳定，不依赖数据插入顺序
+  return Array.from(map.entries()).sort((a,b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+}
+
+function tagFrequencyData(){
+  const tags = allPersonalTags();
+  if(tags.length === 0) return [];
+  
+  const maxCount = Math.max(...tags.map(t => t[1]));
+  return tags.map(([tag, count]) => ({
+    tag,
+    count,
+    size: Math.max(14, Math.min(48, (count / maxCount) * 40 + 14))
+  }));
+}
 /* ============================================================
    21. 荣誉称号（§10）
    ============================================================ */
@@ -4019,7 +4133,13 @@ function mountCharts(root){
       catch(e){ node.hidden = true; if(fallbackEl) fallbackEl.hidden = false; return; }
       const build = chartBuilders[kind];
       if(!build) return;
-      inst.setOption(build());
+      const option = build();
+      if(!option){
+        node.hidden = true;
+        if(fallbackEl) fallbackEl.hidden = false;
+        return;
+      }
+      inst.setOption(option);
       chartRegistry.push({ inst, kind });
     });
   }).catch(() => {
@@ -4068,6 +4188,30 @@ const chartBuilders = {
     const cats = allWatchYears();
     const vals = cats.map(y => state.anime.filter(a => Number(a.watchYear) === Number(y)).length);
     return barOption(cats.map(String), vals, { label:false });
+  },
+  /* 新增：观看月份分布 */
+  month(){
+    const items = allMonths();
+    if(items.length === 0) return null;
+    const cats = items.map(i => i[0]);
+    const vals = items.map(i => i[1]);
+    return barOption(cats, vals, { label: false });
+  },
+  /* 新增：评分分布 */
+  rating(){
+    const items = ratingDistribution().filter(i => i[1] > 0);
+    if(items.length === 0) return null;
+    const cats = items.map(i => i[0]);
+    const vals = items.map(i => i[1]);
+    return barOption(cats, vals, { label: false });
+  },
+  /* 新增：类型组合 */
+  genreCombo(){
+    const items = genreCombinations();
+    if(items.length === 0) return null;
+    const cats = items.map(i => i[0]);
+    const vals = items.map(i => i[1]);
+    return hbarOption(cats, vals);
   }
 };
 function chartPanelHTML(kind, title, icon, fallbackHTML, height){
@@ -5451,6 +5595,8 @@ const libState = {
      用户选「默认系列」会看到全部作品，以为筛选器坏了。 */
   seriesId: null,
   flag: "",
+  // 新增：标签筛选
+  personalTag: "",
   /* 从卡行「更多」进来时要摊平的那一组（系列 id 或 ROW_CONTINUE）。
      空串 = 没展开，网格显示正常筛选结果。
      它不属于筛选器体系：库里没有「有进度未看完」这个筛选维度，
@@ -5492,6 +5638,8 @@ function filterAnime(list){
     if(f.flag === "master" && !a.masterpiece) return false;
     if(f.flag === "review" && !(a.reviews || []).length) return false;
     if(f.flag === "noYear" && a.watchYear) return false;
+    // 新增：标签筛选
+    if(f.personalTag && (a.personalTags || []).indexOf(f.personalTag) < 0) return false;
     if(f.q && !matchQ(a, f.q)) return false;
     return true;
   });
@@ -5839,10 +5987,19 @@ function renderLibrary(root){
       '<option value="review"' + (libState.flag === "review" ? " selected":"") + ">有观后感</option>" +
       '<option value="noYear"' + (libState.flag === "noYear" ? " selected":"") + ">缺观看年份</option>" +
       "</select></div>" +
+    // 新增：标签筛选
+    '<div class="field"><label for="lib-tag">标签</label><select class="select" id="lib-tag">' +
+      '<option value="">全部标签</option>' +
+      allPersonalTags().map(t => 
+        '<option value="' + attr(t[0]) + '"' + (libState.personalTag === t[0] ? " selected":"") + '>' + 
+        esc(t[0]) + ' (' + t[1] + ')</option>'
+      ).join("") +
+      "</select></div>" +
     '<div class="field"><label for="lib-sort">排序</label><select class="select" id="lib-sort">' +
       SORTS.map(s => '<option value="' + attr(s.key) + '"' + (libState.sort === s.key ? " selected":"") + ">" + esc(s.name) + "</option>").join("") +
       "</select></div>" +
     '<div class="filterbar-right">' +
+      '<button class="btn btn-sm" type="button" data-act="manage-tags" style="margin-right:var(--sp-2)" title="标签管理">' + ic("tag",14) + "标签</button>" +
       '<div class="seg" role="group" aria-label="视图切换">' +
         '<button type="button" data-view="wall" aria-pressed="' + (libState.view === "wall") + '">' + ic("grid",14) + "封面墙</button>" +
         /* 卡行只在 TV 影院套系下出现。桌面浏览器里横滑卡行是反模式 ——
@@ -5895,7 +6052,7 @@ function renderLibrary(root){
     bindIMEInput(q, debounce(() => { libState.rowExpanded = ""; libState.q = q.value; rerender(); const n2 = root.querySelector("#lib-q"); if(n2){ n2.focus(); n2.setSelectionRange(n2.value.length, n2.value.length); } }, 300));
   }
   bind("#lib-status","statusId"); bind("#lib-decade","decade"); bind("#lib-year","watchYear"); bind("#lib-grade","watchGrade");
-  bind("#lib-studio","studio"); bind("#lib-genre","genre"); bind("#lib-flag","flag"); bind("#lib-sort","sort", true);
+  bind("#lib-studio","studio"); bind("#lib-genre","genre"); bind("#lib-flag","flag"); bind("#lib-tag","personalTag"); bind("#lib-sort","sort", true);
   /* 系列筛选要单独处理：默认系列的 id 是空串，
      走通用 bind() 的话哨兵值会被原样写进去。 */
   const seriesSel = root.querySelector("#lib-series");
@@ -6007,7 +6164,7 @@ function rowExpandedLabel(){
 /* 清空筛选。抽出来是因为「更多」卡与筛选栏的「清空筛选」按钮要做同一件事，
    两处各写一遍迟早会不一致。 */
 function resetLibraryFilter(){
-  ["q","statusId","decade","watchYear","watchGrade","studio","genre","flag"].forEach(k => { libState[k] = ""; });
+  ["q","statusId","decade","watchYear","watchGrade","studio","genre","flag","personalTag"].forEach(k => { libState[k] = ""; });
   libState.seriesId = null;
   libState.rowExpanded = "";
 }
@@ -6062,6 +6219,7 @@ async function libraryAction(act, id, root){
      右上角「添加新番」是 box.innerHTML 里另一个按钮，不走这条路径，所以正常，
      这个不对称正是它难以被发现的原因。 */
   if(act === "add"){ openSearchModal(); return; }
+  if(act === "manage-tags"){ openTagManager(); return; }
   if(act === "reset-filter"){
     /* 统一走 resetLibraryFilter —— 这里以前手抄了一份，漏了 rowExpanded：
        展开组变空后点「清空筛选」网格依旧为空，只有一个出口能出去。 */
@@ -6123,7 +6281,164 @@ registerPage({
   },
   render: renderLibrary
 });
+/* ============================================================
+   14.5 标签管理（片库「标签」按钮 / 标签云 / 批量重命名与删除）
+   ------------------------------------------------------------
+   为什么单独成一层：它要调用 toast / openModal / confirmDialog / state /
+   saveAnime / rerender / libState，这些都是更上层的模块；放在底层（常量与
+   工具）会形成前向依赖，被 tools/check-architecture.js 拦下。这里位于
+   统计口径、通用 UI、持久化、筛选排序之后，只用下层模块，无前向依赖。
+   ============================================================ */
+function openTagManager(){
+  const tags = allPersonalTags();
+  const tagFrequency = tagFrequencyData();
 
+  // 标签云 HTML；没有任何标签时提示去编辑作品
+  let tagCloudHTML = '<div class="tag-cloud">' +
+    tagFrequency.map(item => '<span class="tag-cloud-item" data-tag="' + attr(item.tag) + '" style="font-size:' + item.size + 'px" title="' + item.count + ' 部作品">' + esc(item.tag) + '</span>').join("") +
+    '</div>';
+  if(tagFrequency.length === 0){
+    tagCloudHTML = '<div class="state-box"><p class="hint">还没有添加任何标签</p><p>在编辑作品时可以添加个人标签。</p></div>';
+  }
+
+  // 批量编辑面板（有标签才出现）
+  let bulkEditHTML = '';
+  if(tags.length > 0){
+    bulkEditHTML = '<div class="panel mt-4"><div class="panel-head">' + ic("edit",16) + '<h3>批量标签操作</h3></div>' +
+      '<div class="grid-2 gap-3">' +
+        '<div class="field"><label for="tag-from">要替换的标签</label><select class="select" id="tag-from">' +
+          '<option value="">选择标签</option>' +
+          tags.map(t => '<option value="' + attr(t[0]) + '">' + esc(t[0]) + ' (' + t[1] + ')</option>').join('') +
+        '</select></div>' +
+        '<div class="field"><label for="tag-to">替换为</label><input class="input" id="tag-to" placeholder="新标签名称" type="text"></div>' +
+        '<div class="col"><button class="btn" type="button" data-act="tag-rename">批量重命名</button><div class="hint mt-1">将选中标签替换为新名称</div></div>' +
+        '<div class="col"><button class="btn btn-danger" type="button" data-act="tag-remove">批量删除</button><div class="hint mt-1">删除所有选中的标签</div></div>' +
+      '</div></div>';
+  }
+
+  const html = '<div>' +
+    '<div class="panel"><div class="panel-head">' + ic("tag",16) + '<h3>标签云</h3><span class="hint">点击标签可筛选相关作品</span></div>' +
+    '<div class="panel-body">' + tagCloudHTML + '</div></div>' +
+    bulkEditHTML +
+    '<div class="panel mt-4"><div class="panel-head">' + ic("help",16) + '<h3>如何使用标签</h3></div>' +
+    '<div class="panel-body"><ul class="list">' +
+      '<li>在编辑作品时可以添加个人标签</li>' +
+      '<li>标签可用于筛选和搜索作品</li>' +
+      '<li>批量操作可以快速重命名或删除标签</li>' +
+    '</ul></div></div>' +
+  '</div>';
+
+  openModal({
+    title: '标签管理',
+    body: html,
+    footer: (footer) => {
+      footer.innerHTML = '<div class="grow"></div><button class="btn" type="button" data-close="1">关闭</button>';
+    }
+  });
+
+  // 事件处理（openModal footer 同步执行，这里一律用实时查询，不缓存 DOM 节点）
+  const modalRoot = document.getElementById('modal-body');
+  if(!modalRoot) return;
+
+  // 标签云点击筛选
+  modalRoot.querySelectorAll('.tag-cloud-item').forEach(item => {
+    item.addEventListener('click', () => {
+      libState.personalTag = item.dataset.tag;
+      closeModal();
+      rerender();
+    });
+  });
+
+  // 批量重命名：旧标签整体替换为新名称；作品里已有的同名标签不重复添加
+  const renameBtn = modalRoot.querySelector('[data-act="tag-rename"]');
+  if(renameBtn){
+    renameBtn.addEventListener('click', async () => {
+      const fromTag = modalRoot.querySelector('#tag-from').value;
+      const toTag = modalRoot.querySelector('#tag-to').value.trim();
+
+      if(!fromTag || !toTag){
+        toast('请选择要替换的标签并输入新标签名称', 'err');
+        return;
+      }
+      if(fromTag === toTag){
+        toast('新旧标签名称相同', 'err');
+        return;
+      }
+
+      const affectedAnime = state.anime.filter(a => (a.personalTags || []).includes(fromTag));
+      if(affectedAnime.length === 0){
+        toast('没有找到使用该标签的作品', 'err');
+        return;
+      }
+
+      const confirmed = await confirmDialog({
+        title: '批量重命名标签',
+        html: `确定要将标签「${esc(fromTag)}」重命名为「${esc(toTag)}」吗？<br><b>将会影响 ${affectedAnime.length} 部作品。</b>`
+      });
+      if(!confirmed) return;
+
+      let updated = 0, failed = 0;
+      for(const anime of affectedAnime){
+        if(!Array.isArray(anime.personalTags)) continue;
+        const next = [];
+        let changed = false;
+        for(const t of anime.personalTags){
+          if(t === fromTag){
+            changed = true;
+            if(next.indexOf(toTag) < 0) next.push(toTag);
+          } else if(next.indexOf(t) < 0){
+            next.push(t);
+          }
+        }
+        if(!changed) continue;
+        anime.personalTags = next;
+        if(await saveAnime(anime)) updated++; else failed++;
+      }
+      // 筛选器正停在被改名的旧标签上：跟到新名字，免得列表变空还得手动重选
+      if(libState.personalTag === fromTag) libState.personalTag = toTag;
+      if(failed) toast(`已更新 ${updated} 部作品，${failed} 部保存失败`, 'err');
+      else toast(`已更新 ${updated} 部作品的标签`, 'ok');
+      closeModal();
+      rerender();
+    });
+  }
+
+  // 批量删除：只从 personalTags 里移除该标签，作品本身与其他字段不动
+  const removeBtn = modalRoot.querySelector('[data-act="tag-remove"]');
+  if(removeBtn){
+    removeBtn.addEventListener('click', async () => {
+      const fromTag = modalRoot.querySelector('#tag-from').value;
+      if(!fromTag){
+        toast('请选择要删除的标签', 'err');
+        return;
+      }
+
+      const affectedAnime = state.anime.filter(a => (a.personalTags || []).includes(fromTag));
+      if(affectedAnime.length === 0){
+        toast('没有找到使用该标签的作品', 'err');
+        return;
+      }
+
+      const confirmed = await confirmDialog({
+        title: '批量删除标签',
+        html: `确定要删除标签「${esc(fromTag)}」吗？<br><b>将会从 ${affectedAnime.length} 部作品中移除该标签。</b>`
+      });
+      if(!confirmed) return;
+
+      let updated = 0, failed = 0;
+      for(const anime of affectedAnime){
+        anime.personalTags = anime.personalTags.filter(t => t !== fromTag);
+        if(await saveAnime(anime)) updated++; else failed++;
+      }
+      // 筛选器正停在被删掉的标签上：不清理的话列表会一直空着
+      if(libState.personalTag === fromTag) libState.personalTag = "";
+      if(failed) toast(`已从 ${updated} 部作品中删除，${failed} 部保存失败`, 'err');
+      else toast(`已从 ${updated} 部作品中删除标签`, 'ok');
+      closeModal();
+      rerender();
+    });
+  }
+}
 /* ============================================================
    14. 添加新番：搜索 → 选源 → 表单 → 入库
    ============================================================ */
@@ -10686,6 +11001,41 @@ function renderHome(root){
     html += chartPanelHTML("genre", "类型分布", "chart", rankListHTML(topCount(a => a.genres || [], state.anime, 8).map(x => ({ k: x[0], v: x[1] })), " 部"));
     html += chartPanelHTML("status", "状态构成", "pie", rankListHTML(state.statuses.map(st => ({ k: st.name, v: state.anime.filter(a => a.statusId === st.id).length })).filter(x => x.v > 0), " 部"));
     html += "</div>";
+    
+    // 新增统计图表区域
+    const monthData = allMonths();
+    const ratingData = ratingDistribution().filter(i => i[1] > 0);
+    const genreComboData = genreCombinations();
+    
+    if(monthData.length > 0 || ratingData.length > 0 || genreComboData.length > 0){
+      html += '<div class="grid-2 mt-4">';
+      
+      if(monthData.length > 0){
+        const fallbackHTML = '<div class="fallback-text"><div class="muted small">观看月份分布</div>' +
+          monthData.map(([month, count]) => 
+            '<div class="rank-row"><span class="rank-label">' + esc(month) + '</span><span class="rank-val">' + esc(String(count)) + ' 次</span></div>'
+          ).join('') + '</div>';
+        html += chartPanelHTML("month", "观看月份分布", "calendar", fallbackHTML);
+      }
+      
+      if(ratingData.length > 0){
+        const fallbackHTML = '<div class="fallback-text"><div class="muted small">评分分布</div>' +
+          ratingData.map(([range, count]) => 
+            '<div class="rank-row"><span class="rank-label">' + esc(range) + ' 分</span><span class="rank-val">' + esc(String(count)) + ' 部</span></div>'
+          ).join('') + '</div>';
+        html += chartPanelHTML("rating", "评分分布", "star", fallbackHTML);
+      }
+      
+      if(genreComboData.length > 0){
+        const fallbackHTML = '<div class="fallback-text"><div class="muted small">热门类型组合</div>' +
+          genreComboData.map(([combo, count]) => 
+            '<div class="rank-row"><span class="rank-label">' + esc(combo) + '</span><span class="rank-val">' + esc(String(count)) + ' 部</span></div>'
+          ).join('') + '</div>';
+        html += chartPanelHTML("genreCombo", "热门类型组合", "grid", fallbackHTML, "tall");
+      }
+      
+      html += "</div>";
+    }
   }
 
   // 荣誉墙

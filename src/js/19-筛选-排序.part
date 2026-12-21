@@ -18,6 +18,8 @@ const libState = {
      用户选「默认系列」会看到全部作品，以为筛选器坏了。 */
   seriesId: null,
   flag: "",
+  // 新增：标签筛选
+  personalTag: "",
   /* 从卡行「更多」进来时要摊平的那一组（系列 id 或 ROW_CONTINUE）。
      空串 = 没展开，网格显示正常筛选结果。
      它不属于筛选器体系：库里没有「有进度未看完」这个筛选维度，
@@ -59,6 +61,8 @@ function filterAnime(list){
     if(f.flag === "master" && !a.masterpiece) return false;
     if(f.flag === "review" && !(a.reviews || []).length) return false;
     if(f.flag === "noYear" && a.watchYear) return false;
+    // 新增：标签筛选
+    if(f.personalTag && (a.personalTags || []).indexOf(f.personalTag) < 0) return false;
     if(f.q && !matchQ(a, f.q)) return false;
     return true;
   });

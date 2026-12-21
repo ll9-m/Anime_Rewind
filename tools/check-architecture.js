@@ -125,7 +125,8 @@ const ALLOWED_FORWARD = {
   "ledgerState":   ["js.9-播放源管理", "启动器「去台账」按钮带片名跳台账页，装配层引用兄弟页面的页内状态"],
   "settingsState": ["js.设置页", "首页「去设置」直达数据 tab，需要设置页的 tab 状态"],
   "openHonorWall": ["js.启动", "待机/启动流程重开荣誉墙（荣誉墙标志位在通用 UI 层）"],
-  "openSearchModal": ["js.添加新番搜索-选源-表单-入库", "TV 影院空态/工具条的「添加」直达搜索弹窗，页面装配引用相邻页面流程"]
+  "openSearchModal": ["js.添加新番搜索-选源-表单-入库", "TV 影院空态/工具条的「添加」直达搜索弹窗，页面装配引用相邻页面流程"],
+  "openTagManager": ["js.5-标签管理", "片库筛选条的「标签」按钮打开独立的标签管理弹窗（标签云 / 批量重命名与删除）；弹窗是独立模块，页面装配层引用它，与 openSearchModal 同一形态"]
 };
 const forward = [];
 for(let i = 0; i < defsByMod.length; i++){

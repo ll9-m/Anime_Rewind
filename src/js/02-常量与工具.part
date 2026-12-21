@@ -190,7 +190,11 @@ const ICONS = {
   rewind:"<path d='M11.5 6 4 12l7.5 6z'/><path d='M20.5 6 13 12l7.5 6z'/>",
   sort:"<path d='M7 4v16M4 17l3 3 3-3'/><path d='M13 6h7M13 11h5M13 16h3'/>",
   empty:"<circle cx='12' cy='12' r='9'/><path d='M9 10h.1M15 10h.1'/><path d='M8.5 15.2a4.5 4.5 0 0 0 7 0'/>",
-  image:"<rect x='3' y='4.5' width='18' height='15' rx='2.5'/><circle cx='8.8' cy='10' r='1.8'/><path d='M4 17.2l4.8-4.6 3.4 3.2 3-2.6 4.8 4.4'/>"
+  image:"<rect x='3' y='4.5' width='18' height='15' rx='2.5'/><circle cx='8.8' cy='10' r='1.8'/><path d='M4 17.2l4.8-4.6 3.4 3.2 3-2.6 4.8 4.4'/>",
+  /* 标签管理 / 统计面板：此前引用了不存在的图标名，ic() 会吐出空 svg。 */
+  tag:"<path d='M3 12V4h8l9 9-8 8z'/><circle cx='8' cy='8' r='1.4'/>",
+  calendar:"<rect x='3.5' y='5' width='17' height='15.5' rx='2'/><path d='M3.5 9.5h17M8 3v4M16 3v4'/>",
+  help:"<circle cx='12' cy='12' r='9'/><path d='M9.3 9.3a2.8 2.8 0 1 1 4.1 2.4c-.9.6-1.4 1.1-1.4 2.1'/><path d='M12 17.2h.01'/>"
 };
 function ic(name, size){
   const d = ICONS[name] || "";
@@ -242,3 +246,7 @@ function validateDateInput(v){
   if(!parseDateOnly(s)) return "";
   return s;
 }
+
+/* 标签管理界面（openTagManager）不放在这一层：它要调用 toast / confirmDialog /
+   saveAnime / rerender，都来自更上层的模块。放在这里会形成前向依赖，
+   tools/check-architecture.js 会拦下 —— 见 22-5-标签管理.part。 */

@@ -334,8 +334,11 @@ async function main(){
         });
       })()
     `));
+    /* Chromium 新版把 justify-content 的 flex-start 序列化成 flow-start
+       （实测 Edge：getComputedStyle 返回 "flow-start"），两者是同一布局语义。
+       断言同时接受旧/新序列化，避免把浏览器升级误报成布局回归。 */
     check("展开态荣誉块恢复左对齐（收起态是 center）",
-      honor.justify === "flex-start", honor.justify);
+      honor.justify === "flex-start" || honor.justify === "flow-start", honor.justify);
     check("展开态荣誉块恢复内边距（不是收起态的 0）",
       parseFloat(honor.padL) > 4, "padding-left=" + honor.padL);
     check("展开态荣誉块称号文字重新参与布局",

@@ -475,9 +475,11 @@ node tools/shot-ledger.js           # 出图：台账页 / 编辑弹窗 / 待办
 node tools/shot-ledger-pick.js      # 出图：勾选态 / 勾号特写 / 批量吐司 / 使用中筛选
 ```
 
-当前状态：**1186 项中 1185 项通过**（jsdom 948/948 + 真实浏览器 237/238），5 个对比度脚本全部通过 WCAG AA。
-唯一失败项是 `verify-tv-layout.js` 的「展开态荣誉块恢复左对齐（收起态是 center）」，
-在 HEAD `fce40a3` 的干净工作树上同样失败（25 项通过、1 项失败），属既有问题，与本次改动无关。
+当前状态：**1186 项全部通过**（jsdom 948/948 + 真实浏览器 238/238），5 个对比度脚本全部通过 WCAG AA。
+
+> 修复记录：`verify-tv-layout.js` 的「展开态荣誉块恢复左对齐」曾在 `fce40a3` 起失败，
+> 原因是新版 Chromium 把 `justify-content:flex-start` 的 computed value 序列化为 `flow-start`，
+> 布局本身正确、断言只认旧值。现同时接受两种序列化，不再把浏览器升级误报成布局回归。
 
 ### 浏览器端验证（CDP）
 
